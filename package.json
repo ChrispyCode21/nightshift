@@ -6,6 +6,7 @@
   "scripts": {
     "format": "prettier --write .",
     "format:check": "prettier --check .",
+    "check": "npm run format:check && npm test",
     "test": "node --test \"test/**/*.test.mjs\""
   },
   "devDependencies": {
