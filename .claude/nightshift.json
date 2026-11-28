@@ -1,7 +1,7 @@
 {
   "checks": {
     "install": "npm ci",
-    "fast": "npm test"
+    "fast": "npm run check"
   },
   "builder": {
     "milestones": "none",
@@ -12,6 +12,9 @@
     "highRisk": {
       "paths": [
         "bin/trigger.ps1",
+        "bin/run.ps1",
+        "bin/preflight.mjs",
+        "bin/lib/github.mjs",
         "bin/gh.mjs",
         "bin/lib/gates.mjs",
         "bin/lib/locks.mjs",
