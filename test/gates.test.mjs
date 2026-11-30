@@ -12,6 +12,8 @@ import {
   pickMilestone,
   probeError,
   riskOf,
+  USAGE_LIMITS,
+  usageDecision,
   usageFromStream,
   whyNotReviewed,
   withFollowUps,
@@ -229,6 +231,71 @@ test('overUsage: a window at or past its limit counts; one below does not', () =
   assert.match(overUsage(windows(0.1, 0.9))[0], /^seven_day 90%/)
   assert.equal(overUsage(windows(0.9, 0.95)).length, 2)
   assert.deepEqual(overUsage({ rejected: false }), []) // a window missing from the event
+})
+
+const windowsLine = (unifiedWindows, status = 'allowed') =>
+  JSON.stringify({ type: 'rate_limit_event', rate_limit_info: { status, unifiedWindows } })
+
+test('usageDecision: no event is work, with nothing observed', () => {
+  for (const text of ['{"type":"result"}', '']) {
+    assert.deepEqual(usageDecision(text), { status: 'work', reason: 'No usage warning.', observed: false })
+  }
+})
+
+test('usageDecision: an event below the limits is work, observed, with its windows', () => {
+  const result = usageDecision(rateLimitLine('allowed', 0.4, 0.5))
+  assert.equal(result.status, 'work')
+  assert.equal(result.reason, 'Usage below the limits.')
+  assert.equal(result.observed, true)
+  assert.equal(result.windows.five_hour.utilization, 0.4)
+})
+
+test('usageDecision: either window over its limit stops, naming only that one', () => {
+  const fiveHour = usageDecision(rateLimitLine('allowed_warning', 0.86, 0.5))
+  assert.equal(fiveHour.status, 'idle')
+  assert.match(fiveHour.reason, /five_hour 86%/)
+  assert.doesNotMatch(fiveHour.reason, /seven_day/)
+  assert.equal(fiveHour.observed, true)
+  assert.deepEqual(fiveHour.limits, USAGE_LIMITS)
+
+  const weekly = usageDecision(rateLimitLine('allowed_warning', 0.5, 0.91))
+  assert.equal(weekly.status, 'idle')
+  assert.match(weekly.reason, /seven_day 91%/)
+  assert.doesNotMatch(weekly.reason, /five_hour/)
+  assert.equal(weekly.observed, true)
+})
+
+test('usageDecision: a refused run stops, whatever its windows say or lack', () => {
+  const withWindows = usageDecision(rateLimitLine('rejected', 0.4, 0.5))
+  assert.equal(withWindows.status, 'idle')
+  assert.match(withWindows.reason, /usage limit reached/)
+  assert.equal(withWindows.observed, true)
+
+  const without = usageDecision(windowsLine(undefined, 'rejected'))
+  assert.equal(without.status, 'idle')
+  assert.match(without.reason, /usage limit reached/)
+  assert.equal(without.observed, false)
+})
+
+test('usageDecision: an event with no windows it can read is work, not observed', () => {
+  const unusable = [
+    undefined, // no unifiedWindows
+    { weekly: { utilization: 0.5 } }, // a window name it doesn't know
+    { five_hour: { utilization: '0.5' } },
+    { five_hour: { resetsAt: 1792517400 } },
+  ]
+  for (const windows of unusable) {
+    const result = usageDecision(windowsLine(windows))
+    assert.equal(result.status, 'work')
+    assert.equal(result.reason, 'Usage event had no readable windows.')
+    assert.equal(result.observed, false)
+  }
+})
+
+test('usageDecision: one readable window is enough to count as observed', () => {
+  const result = usageDecision(windowsLine({ seven_day: { utilization: 0.5 } }))
+  assert.equal(result.reason, 'Usage below the limits.')
+  assert.equal(result.observed, true)
 })
 
 test('whyNotReviewed: drafts, forks, and PRs no listed author opened', () => {

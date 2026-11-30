@@ -67,6 +67,25 @@ export function overUsage(windows, limits = USAGE_LIMITS) {
     })
 }
 
+// The usage gate's result from the probe's output. `observed` is true only when a window in
+// USAGE_LIMITS had a numeric utilization, so a gate that saw no data says so. That alone doesn't
+// stop a run: below the warning level there is nothing to see. A refused run stops either way.
+export function usageDecision(text) {
+  const windows = usageFromStream(text)
+  const observed = Object.keys(USAGE_LIMITS).some((name) => Number.isFinite(windows?.[name]?.utilization))
+  // No event: Claude Code had nothing to report. So far it has only been seen once a window passed
+  // a warning level (75%), so no event is taken to mean no window is near USAGE_LIMITS.
+  if (!windows) return { status: 'work', reason: 'No usage warning.', observed }
+  const over = overUsage(windows)
+  if (windows.rejected) over.unshift('usage limit reached')
+  if (over.length) {
+    const reason = `Plan usage near its limit: ${over.join(', ')}.`
+    return { status: 'idle', reason, observed, limits: USAGE_LIMITS }
+  }
+  const reason = observed ? 'Usage below the limits.' : 'Usage event had no readable windows.'
+  return { status: 'work', reason, observed, windows }
+}
+
 export function semver(title) {
   const m = /^v(\d+)\.(\d+)\.(\d+)$/.exec(title)
   return m && m.slice(1).map(Number)
