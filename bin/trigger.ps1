@@ -123,8 +123,9 @@ try {
     $usage = node (Join-Path $NsRoot 'bin\preflight.mjs') usage --notify | Out-String
     $usageExit = $LASTEXITCODE
     Write-NsNotice $usage
-    # Output that doesn't parse must not stop a run the gate allowed (as in Write-NsNotice).
-    try { $result = $usage | ConvertFrom-Json } catch { $result = $null }
+    # Output that doesn't parse must not stop a run the gate allowed (as in Write-NsNotice); on a
+    # stop it still fails as before.
+    try { $result = $usage | ConvertFrom-Json } catch { if ($usageExit -ne 0) { throw }; $result = $null }
     # An error result (the probe failed) has no observed.
     $seen = if ($null -ne $result.observed) { " (observed: $("$($result.observed)".ToLower()))" } else { '' }
     if ($usageExit -ne 0) {
