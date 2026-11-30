@@ -117,16 +117,21 @@ try {
   }
 
   # 4. Plan usage: near the 5-hour or weekly limit, leave the rest to the owner. The next watcher
-  # pass checks again.
+  # pass checks again. Every check logs its reason and whether it saw any usage data (observed);
+  # that line is not an alert.
   if (-not $Now) {
     $usage = node (Join-Path $NsRoot 'bin\preflight.mjs') usage --notify | Out-String
     $usageExit = $LASTEXITCODE
     Write-NsNotice $usage
+    # Output that doesn't parse must not stop a run the gate allowed (as in Write-NsNotice).
+    try { $result = $usage | ConvertFrom-Json } catch { $result = $null }
+    # An error result (the probe failed) has no observed.
+    $seen = if ($null -ne $result.observed) { " (observed: $("$($result.observed)".ToLower()))" } else { '' }
     if ($usageExit -ne 0) {
-      $result = $usage | ConvertFrom-Json
-      Log "not running: $($result.reason)"
+      Log "not running: $($result.reason)$seen"
       exit 0
     }
+    Log "usage: $($result.reason)$seen"
   }
 
   # 5. Run the skill headless. The session coordinates on Sonnet; the skill starts each tier's

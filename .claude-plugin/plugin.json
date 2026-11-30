@@ -1,6 +1,6 @@
 {
   "name": "nightshift",
-  "version": "0.3.19",
+  "version": "0.3.20",
   "description": "Builder and reviewer agents for any opted-in repo.",
   "author": { "name": "ChrispyCode21" }
 }
