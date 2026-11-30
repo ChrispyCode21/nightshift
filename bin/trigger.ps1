@@ -126,6 +126,7 @@ try {
     # Output that doesn't parse must not stop a run the gate allowed (as in Write-NsNotice); on a
     # stop it still fails as before.
     try { $result = $usage | ConvertFrom-Json } catch { if ($usageExit -ne 0) { throw }; $result = $null }
+    if ($usageExit -eq 0 -and $null -eq $result) { $result = @{ reason = "couldn't read the usage gate's output" } }
     # An error result (the probe failed) has no observed.
     $seen = if ($null -ne $result.observed) { " (observed: $("$($result.observed)".ToLower()))" } else { '' }
     if ($usageExit -ne 0) {
