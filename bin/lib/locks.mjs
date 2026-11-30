@@ -26,6 +26,12 @@ export function lockHolder(path) {
   }
 }
 
+// Preflight's last step once there's work: takes the lock only when asked to. Null means go ahead,
+// otherwise who holds it (another run can have taken it while the gate was reading GitHub).
+export function claimOrBusy(path, { claim: wanted = false, runner = null } = {}) {
+  return wanted ? claim(path, { runner }) : null
+}
+
 // Takes the lock: null when taken, otherwise who holds it. `runner` is the launcher's pid, when
 // there is one: this process ends with the command, the launcher outlives the run.
 export function claim(path, { runner = null } = {}) {

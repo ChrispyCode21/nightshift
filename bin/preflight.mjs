@@ -68,7 +68,7 @@ import {
   withFollowUps,
 } from './lib/gates.mjs'
 import { githubEnv } from './lib/github.mjs'
-import { claim, lockHolder, lockPath } from './lib/locks.mjs'
+import { claimOrBusy, lockHolder, lockPath } from './lib/locks.mjs'
 import { notifyOutcome, ownerMessage, sendDiscord } from './lib/notify.mjs'
 import {
   backoffUntil,
@@ -490,8 +490,7 @@ try {
     if (result.status === 'work') {
       // trigger.ps1 passes its own pid, so the lock lasts as long as the run does.
       const runner = Number(process.env.NIGHTSHIFT_RUN_PID) || null
-      // Another run can have taken the lock while the gate was reading GitHub.
-      const taken = flag('--claim') ? claim(path, { runner }) : null
+      const taken = claimOrBusy(path, { claim: flag('--claim'), runner })
       result = taken ? busy(taken) : { ...result, repo: { ...repo.entry }, config: repo.config }
     }
   } else

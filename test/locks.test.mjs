@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
-import { claim, LOCK_HOURS, lockPath } from '../bin/lib/locks.mjs'
+import { claim, claimOrBusy, LOCK_HOURS, lockPath } from '../bin/lib/locks.mjs'
 
 const PREFLIGHT = fileURLToPath(new URL('../bin/preflight.mjs', import.meta.url))
 const DEAD_PID = 2 ** 22 + 12345
@@ -79,6 +79,29 @@ test('claim: records the runner pid when given one', () => {
   withHome((dir, path) => {
     assert.equal(claim(path, { runner: 4242 }), null)
     assert.match(read(path), /^pid 4242 \(runner\), since \S+$/)
+  })
+})
+
+test('claimOrBusy: a fresh foreign lock gives the holder and is left alone', () => {
+  withHome((dir, path) => {
+    const text = 'pid 1836, since 2026-10-21T18:05:50.110Z'
+    writeLock(path, text)
+    assert.equal(claimOrBusy(path, { claim: true }), text)
+    assert.equal(read(path), text)
+  })
+})
+
+test('claimOrBusy: takes a free lock for the runner and gives null', () => {
+  withHome((dir, path) => {
+    assert.equal(claimOrBusy(path, { claim: true, runner: 4242 }), null)
+    assert.match(read(path), /^pid 4242 \(runner\), since \S+$/)
+  })
+})
+
+test('claimOrBusy: without claim, writes nothing', () => {
+  withHome((dir, path) => {
+    assert.equal(claimOrBusy(path, { claim: false }), null)
+    assert.equal(existsSync(path), false)
   })
 })
 
