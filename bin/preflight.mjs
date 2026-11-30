@@ -3,7 +3,8 @@
 // lib/gates.mjs; this file reads GitHub and the repo's config.
 //
 //   node preflight.mjs repos                                  the repos the agents may work on
-//   node preflight.mjs usage                                  exit 10 when plan usage is near its limits
+//   node preflight.mjs usage                                  exit 10 when plan usage is near its limits;
+//                                                             `observed` says whether it read a window
 //   node preflight.mjs build|review --repo <name> [--claim | --ignore-lock]
 //   node preflight.mjs release build|review --repo <name>     drop that run's lock
 //   node preflight.mjs lock build|review --repo <name>        exit 10 while a run holds the lock
@@ -58,11 +59,10 @@ import {
   isOpenBlocker,
   isReviewable,
   nextMilestone,
-  overUsage,
   pickMilestone,
   probeError,
   riskOf,
-  USAGE_LIMITS,
+  usageDecision,
   usageFromStream,
   whyNotReviewed,
   withFollowUps,
@@ -262,14 +262,7 @@ function usage() {
       throw new Error(`the usage probe (claude -p) failed: ${toAscii(why, 200)}`)
     }
   }
-  const windows = usageFromStream(out)
-  // No event: Claude Code had nothing to report. So far it has only been seen once a window passed
-  // a warning level (75%), so no event is taken to mean no window is near USAGE_LIMITS.
-  if (!windows) return { status: 'work', reason: 'No usage warning.' }
-  const over = overUsage(windows)
-  if (windows.rejected) over.unshift('usage limit reached')
-  if (over.length) return idle(`Plan usage near its limit: ${over.join(', ')}.`, { limits: USAGE_LIMITS })
-  return { status: 'work', reason: 'Usage below the limits.', windows }
+  return usageDecision(out)
 }
 
 const alertsFile = () => join(home(), 'alerts.json')
