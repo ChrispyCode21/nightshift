@@ -41,6 +41,28 @@ for (const name of skills) {
   })
 }
 
+const baseline = '${CLAUDE_PLUGIN_ROOT}/defaults/baseline.md'
+
 test('build-next-issue names the baseline under the plugin root', () => {
-  assert.ok(read('build-next-issue').includes('${CLAUDE_PLUGIN_ROOT}/defaults/baseline.md'))
+  assert.ok(read('build-next-issue').includes(baseline))
+})
+
+test('each skill passes the baseline path to the agents it starts', () => {
+  assert.ok(
+    read('build-next-issue').includes(
+      `plan-reviewer\` subagent with the run folder's path and the baseline's path, \`${baseline}\``,
+    ),
+  )
+  const review = read('review-prs')
+  assert.ok(review.includes(`Also give it the baseline's path, \`${baseline}\``))
+  assert.ok(
+    review.includes(`finding-judge\` with the run folder's path and the baseline's path, \`${baseline}\``),
+  )
+})
+
+test('the baseline-reading agents expect a path they were given', () => {
+  for (const name of ['plan-reviewer', 'code-reviewer', 'finding-judge']) {
+    const text = readFileSync(new URL(`../agents/${name}.md`, import.meta.url), 'utf8')
+    assert.match(text, /baseline path you were given/, name)
+  }
 })

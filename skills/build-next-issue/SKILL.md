@@ -56,7 +56,7 @@ Start a `general-purpose` subagent with `model: "sonnet"`, giving it the checkou
 
 ## 4. Tier 2 (Opus): review the plan
 
-For verdicts `build` and `numbers`, start the `nightshift:plan-reviewer` subagent with the run folder's path. Skip it for the others.
+For verdicts `build` and `numbers`, start the `nightshift:plan-reviewer` subagent with the run folder's path and the baseline's path, `${CLAUDE_PLUGIN_ROOT}/defaults/baseline.md`. Skip it for the others.
 
 `revised` replaces `plan.md` with Tier 2's plan. `questions` turns the verdict into `questions`, with Tier 2's questions. For `numbers`, Tier 2's corrected tables are the ones posted.
 
