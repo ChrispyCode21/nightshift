@@ -68,12 +68,11 @@ import {
   withFollowUps,
 } from './lib/gates.mjs'
 import { githubEnv } from './lib/github.mjs'
-import { lockHolder, lockPath } from './lib/locks.mjs'
+import { claimOrBusy, lockHolder, lockPath } from './lib/locks.mjs'
 import { notifyOutcome, ownerMessage, sendDiscord } from './lib/notify.mjs'
 import {
   backoffUntil,
   decodeLog,
-  formatLock,
   formatRun,
   newestLog,
   parseRuns,
@@ -118,19 +117,6 @@ function github(repo) {
       }
     },
   }
-}
-
-function claim(path) {
-  mkdirSync(join(home(), 'locks'), { recursive: true })
-  rmSync(path, { force: true }) // stale, or this run's own (--ignore-lock)
-  // trigger.ps1 passes its own pid: this process ends with the command, the launcher outlives the run.
-  const runner = Number(process.env.NIGHTSHIFT_RUN_PID) || null
-  const text = formatLock({
-    pid: runner ?? process.pid,
-    runner: Boolean(runner),
-    since: new Date().toISOString(),
-  })
-  writeFileSync(path, text, { flag: 'wx' }) // fails on a race
 }
 
 function build({ entry, config }) {
@@ -497,12 +483,15 @@ try {
     if (!name) throw new Error(`Usage: ${mode} --repo <name> [--claim | --ignore-lock]`)
     const repo = resolveRepo(name)
     const path = lockPath(name, mode)
+    const busy = (by) => idle(`Another ${mode} run on ${name} is in progress (${by}).`)
     const holder = !flag('--ignore-lock') && lockHolder(path)
-    if (holder) result = idle(`Another ${mode} run on ${name} is in progress (${holder}).`)
+    if (holder) result = busy(holder)
     else result = mode === 'build' ? build(repo) : review(repo)
     if (result.status === 'work') {
-      if (flag('--claim')) claim(path)
-      result = { ...result, repo: { ...repo.entry }, config: repo.config }
+      // trigger.ps1 passes its own pid, so the lock lasts as long as the run does.
+      const runner = Number(process.env.NIGHTSHIFT_RUN_PID) || null
+      const taken = claimOrBusy(path, { claim: flag('--claim'), runner })
+      result = taken ? busy(taken) : { ...result, repo: { ...repo.entry }, config: repo.config }
     }
   } else
     throw new Error(

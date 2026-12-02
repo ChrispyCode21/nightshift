@@ -1,9 +1,9 @@
-// The builder's and reviewer's lock files in the nightshift home, read by preflight.mjs and
-// tidy.mjs. Whether a lock still counts is lockHeld in runs.mjs.
-import { closeSync, fstatSync, openSync, readFileSync } from 'node:fs'
-import { join } from 'node:path'
+// The builder's and reviewer's lock files in the nightshift home, taken and read through this
+// module (preflight.mjs and tidy.mjs). Whether a lock still counts is lockHeld in runs.mjs.
+import { closeSync, fstatSync, mkdirSync, openSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
 import { home } from './config.mjs'
-import { lockHeld, processAlive } from './runs.mjs'
+import { formatLock, lockHeld, processAlive } from './runs.mjs'
 
 export const LOCK_HOURS = 4
 
@@ -24,4 +24,34 @@ export function lockHolder(path) {
   } finally {
     closeSync(fd)
   }
+}
+
+// Preflight's last step once there's work: takes the lock only when asked to. Null means go ahead,
+// otherwise who holds it (another run can have taken it while the gate was reading GitHub).
+export function claimOrBusy(path, { claim: wanted = false, runner = null } = {}) {
+  return wanted ? claim(path, { runner }) : null
+}
+
+// Takes the lock: null when taken, otherwise who holds it. `runner` is the launcher's pid, when
+// there is one: this process ends with the command, the launcher outlives the run.
+export function claim(path, { runner = null } = {}) {
+  mkdirSync(dirname(path), { recursive: true })
+  // Checked again here: another run may have taken it since the caller looked.
+  const holder = lockHolder(path)
+  if (holder) return holder
+  // Only a lock that no longer counts is removed. --ignore-lock only skips preflight's earlier
+  // holder check, and the builder's rerun that uses it doesn't claim.
+  rmSync(path, { force: true })
+  const text = formatLock({
+    pid: runner ?? process.pid,
+    runner: Boolean(runner),
+    since: new Date().toISOString(),
+  })
+  try {
+    writeFileSync(path, text, { flag: 'wx' })
+  } catch (error) {
+    if (error.code !== 'EEXIST') throw error
+    return lockHolder(path) || 'just taken' // another run created it first
+  }
+  return null
 }
