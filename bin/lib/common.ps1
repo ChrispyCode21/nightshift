@@ -25,6 +25,14 @@ function Write-NsLog($message) {
   [IO.File]::AppendAllText((Join-Path $NsHome 'logs\nightshift.log'), "$(Get-Date -Format s) $message`r`n")
 }
 
+# The JSON one of nightshift's scripts printed. $null when it printed nothing; output that doesn't
+# parse throws, saying whose it was.
+function ConvertFrom-NsJson($text, $source) {
+  if (-not "$text".Trim()) { return $null }
+  try { $text | ConvertFrom-Json -ErrorAction Stop }
+  catch { throw "couldn't read ${source}'s output: $($_.Exception.Message)" }
+}
+
 function Get-NsRepos {
   if (-not (Test-Path $NsRegistry)) { return @() }
   @((Get-Content $NsRegistry -Raw | ConvertFrom-Json).repos)
