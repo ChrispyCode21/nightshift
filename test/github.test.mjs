@@ -52,7 +52,9 @@ test('apiMethod: reads every way gh accepts a method, and the last one wins', ()
 test('every gh command the skills name through gh.mjs is one it allows', () => {
   for (const skill of ['build-next-issue', 'review-prs']) {
     const text = readFileSync(new URL(`../skills/${skill}/SKILL.md`, import.meta.url), 'utf8')
-    for (const [, command, sub] of text.matchAll(/gh\.mjs" (\w+) (\S+)/g)) {
+    const found = [...text.matchAll(/gh\.mjs" (\w+) (\S+)/g)]
+    assert.ok(found.length > 0, `${skill}: no gh command found`)
+    for (const [, command, sub] of found) {
       assert.ok(Object.hasOwn(GH_COMMANDS, command), `${skill}: gh ${command}`)
       if (command !== 'api') assert.ok(GH_COMMANDS[command].includes(sub), `${skill}: gh ${command} ${sub}`)
     }
