@@ -46,14 +46,14 @@ Write to the run folder:
 
 Start these in parallel, in the foreground, and wait for both. Give each the worktree path, the run folder and the commands rule:
 
-- **Compliance:** the repo's own reviewer if `config.reviewer.projectReviewer` names one (a subagent type it defines, or a file whose contents become a `general-purpose` subagent's instructions), on `model: "sonnet"`; otherwise `nightshift:code-reviewer`. On `git diff origin/<default branch>...HEAD`.
+- **Compliance:** the repo's own reviewer if `config.reviewer.projectReviewer` names one (a subagent type it defines, or a file whose contents become a `general-purpose` subagent's instructions), on `model: "sonnet"`; otherwise `nightshift:code-reviewer`. On `git diff origin/<default branch>...HEAD`. Also give it the baseline's path, `${CLAUDE_PLUGIN_ROOT}/defaults/baseline.md`.
 - **Correctness and the issue:** a `general-purpose` subagent on `model: "sonnet"` that reads the diff and the files it touches and reports bugs, and every way the diff falls short of `issue.md` (for Dependabot: breaking changes the code doesn't handle). Read-only; findings ranked, each with file, line and why.
 
 If `config.standards.checker` is set, run it in the worktree and add what it reports on the PR's files. Write all findings to `review.md` as they came back.
 
 ## 6. Tier 2 (Opus): decide, then Tier 3 (Sonnet): fix
 
-**Tier 2:** start `nightshift:finding-judge` with the run folder's path. Skip it only when the PR isn't `highRisk` and `review.md` has no findings, or it's a `dependabot` PR whose findings are all mechanical; then every finding is **Fix**.
+**Tier 2:** start `nightshift:finding-judge` with the run folder's path and the baseline's path, `${CLAUDE_PLUGIN_ROOT}/defaults/baseline.md`. Skip it only when the PR isn't `highRisk` and `review.md` has no findings, or it's a `dependabot` PR whose findings are all mechanical; then every finding is **Fix**.
 
 **Tier 3:** if anything is **Fix**, start one `general-purpose` subagent with `model: "sonnet"`, giving it the worktree, the paths of `decisions.md` and `issue.md`, `config.checks` and the commands rule. It fixes exactly the **Fix** list: a commit per fix (or closely related group), message `Review: <what was wrong>` with a body saying what changed and why, ending with a `Local-review: <tier 2 model>/sonnet` trailer. It runs `config.checks.fast`, folds fixes for what fails into those commits, and returns what it fixed. A fix it can't make safely moves to **Hold**, with why. No new dependencies unless it's a Dependabot PR, and never edit `config.builder.neverEdit` paths on an agent PR.
 
