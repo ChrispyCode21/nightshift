@@ -10,6 +10,6 @@
     "test": "node --test \"test/**/*.test.mjs\""
   },
   "devDependencies": {
-    "prettier": "^3.10.1"
+    "prettier": "^3.10.2"
   }
 }
