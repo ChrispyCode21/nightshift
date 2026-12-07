@@ -292,6 +292,15 @@ test('preflight outcome: an unreadable webhook never changes what the run report
   }
 })
 
+test('notification: a run refused by a lock says nothing and leaves the streak as it was', () => {
+  const refused = rec({ summary: 'skipped: another run in progress' })
+  const stuck = [failed(), failed(), failed()]
+  assert.equal(notification([...stuck, refused], WHO), null) // not "recovered"
+  const recovered = notification([...stuck, refused, rec()], WHO)
+  assert.deepEqual([recovered.kind, recovered.count], ['recovered', 3])
+  assert.equal(notification([failed(), failed(), refused, failed()], WHO).kind, 'stuck')
+})
+
 test('notification: a run that closed a follow-up is not one that came to nothing', () => {
   const summary = 'nothing built: others stopped; closed follow-up 7'
   assert.equal(notification([failed(), failed(), failed(), rec({ summary })], WHO).kind, 'recovered')
