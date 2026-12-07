@@ -27,7 +27,7 @@ In the repo's reviewer checkout (the registry entry's `reviewer`, or `checkout`)
 node "${CLAUDE_PLUGIN_ROOT}/bin/preflight.mjs" review --repo <name> --claim
 ```
 
-Exit 10 with `busy: true`: another run holds the repo's lock; note its `reason` and go to the next repo. Any other exit 10: note "No PRs due." and go to the next repo. Exit 1: note the error, next repo. Exit 0: it took the lock; `prs` lists the due PRs, oldest first, each with `kind` (`agent`, `dependabot`, `dependabot-major`), `highRisk` and `touchesWorkflows`, `followUpMilestone` is where follow-up issues go (step 7; may be null), and `config` is the repo's resolved config. **Whatever happens from here, finish the repo with `node "${CLAUDE_PLUGIN_ROOT}/bin/preflight.mjs" release review --repo <name>`.** Take the PRs one at a time through steps 3–8. Each PR's working files go in `.agent-runs/pr-<n>/` in the reviewer checkout (overwrite anything left over).
+Exit 10 with `busy: true`: another run holds the repo's lock; note its `reason` for the report and go to the next repo. Any other exit 10: note "No PRs due." and go to the next repo. Exit 1: note the error, next repo. Exit 0: it took the lock; `prs` lists the due PRs, oldest first, each with `kind` (`agent`, `dependabot`, `dependabot-major`), `highRisk` and `touchesWorkflows`, `followUpMilestone` is where follow-up issues go (step 7; may be null), and `config` is the repo's resolved config. **Whatever happens from here, finish the repo with `node "${CLAUDE_PLUGIN_ROOT}/bin/preflight.mjs" release review --repo <name>`.** Take the PRs one at a time through steps 3–8. Each PR's working files go in `.agent-runs/pr-<n>/` in the reviewer checkout (overwrite anything left over).
 
 ## 3. Claim it and check it out
 
@@ -77,6 +77,6 @@ When `config.standards.baseline` is true and there are **Standards** findings: f
 
 **What you write on GitHub is public and unreviewed until the owner reads it:** no environment variables, tokens or personal details; command output quoted only as far as needed; short comments.
 
-At the end, one line per PR: merged, held (why), or ready for the owner (why), plus issues created and standards items added. If a run stops part way through a PR, say which: removing its `reviewed` label makes it due again.
+At the end, one line per PR: merged, held (why), or ready for the owner (why), plus issues created and standards items added; and one line per repo refused with `busy: true`, that another run was in progress. If a run stops part way through a PR, say which: removing its `reviewed` label makes it due again.
 
 End the reply with one last line that starts `Result:`, for the run log: for example `Result: merged PR 3; held PR 4 (checks failing); ready for owner PR 5 (high risk)`, or `Result: no PRs due`. A repo refused with `busy: true` is `Result: skipped: another run in progress`, written exactly, never `no PRs due`. For several repos, join their results with `; `. Keep it to one short line.
