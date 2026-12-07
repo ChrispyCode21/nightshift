@@ -95,8 +95,10 @@ const CLOSED = /\bclosed follow-?up\b/i
 const NOTHING_DONE = /^(nothing built|no PRs due)\b/i
 
 // "Result: skipped: another run in progress", the skills' line for a repo whose lock another run
-// holds. Alone on the line: joined with anything else, the run did more than be refused.
-const LOCKED_OUT = /^skipped: another run in progress\b[^;]*$/i
+// holds. A near miss ("is in progress", as the gate's reason says; wrapped in backticks) counts
+// too, or it would pass for progress. Alone on the line: joined with anything else, the run did more
+// than be refused.
+const LOCKED_OUT = /^[`'"]?skipped\b[^;]*\bin progress\b[^;]*$/i
 
 // A finished run that only found the lock taken. One that failed stays a setback whatever it said.
 export const lockedOut = (record) => record.outcome === 'finished' && LOCKED_OUT.test(record.summary ?? '')

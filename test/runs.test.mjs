@@ -377,9 +377,17 @@ test('lockedOut: only a finished run whose whole result is the refusal', () => {
   assert.equal(lockedOut(rec(0, { summary: SKIPPED, outcome: 'failed' })), false)
   assert.equal(lockedOut(rec(0, { summary: 'nothing built: all candidates stopped' })), false)
   assert.equal(lockedOut(rec(0, { summary: `${SKIPPED}; merged PR 3` })), false)
+  assert.equal(lockedOut(rec(0, { summary: `${SKIPPED}; held PR 4 (checks in progress)` })), false)
   assert.equal(lockedOut({ outcome: 'finished' }), false)
   const { summary } = summarize(`The lock is held.\n\nResult: ${SKIPPED}\n`)
   assert.equal(lockedOut(rec(0, { summary })), true)
+  // near misses: the gate's own wording, and a line wrapped in backticks
+  assert.equal(lockedOut(rec(0, { summary: 'skipped: another run is in progress' })), true)
+  const reason = 'skipped: another build run on foo is in progress (pid 1, since 2026-10-28T12:00:00.000Z)'
+  assert.equal(lockedOut(rec(0, { summary: reason })), true)
+  const quoted = summarize('Result: `' + SKIPPED + '`\n').summary
+  assert.equal(quoted, '`' + SKIPPED + '`')
+  assert.equal(lockedOut(rec(0, { summary: quoted })), true)
 })
 
 test('backoffUntil: a run refused by a lock neither counts nor starts the count over', () => {
