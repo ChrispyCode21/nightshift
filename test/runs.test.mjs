@@ -394,6 +394,29 @@ test('backoffUntil: a run refused by a lock neither counts nor starts the count 
   })
 })
 
+test('preflight review: a repo another run holds the lock for is idle and marked busy', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'nightshift-'))
+  try {
+    const checkout = join(dir, 'foo')
+    mkdirSync(join(checkout, '.claude'), { recursive: true })
+    writeFileSync(join(checkout, '.claude', 'nightshift.json'), '{}')
+    const registry = { repos: [{ name: 'foo', github: 'o/foo', checkout }] }
+    writeFileSync(join(dir, 'repos.json'), JSON.stringify(registry))
+    mkdirSync(join(dir, 'locks'))
+    writeFileSync(join(dir, 'locks', 'foo-review.lock'), `pid 1234, since ${new Date().toISOString()}`)
+    const gate = spawnSync(process.execPath, [PREFLIGHT, 'review', '--repo', 'foo', '--claim'], {
+      env: { ...process.env, NIGHTSHIFT_HOME: dir },
+      encoding: 'utf8',
+    })
+    assert.equal(gate.status, 10)
+    const result = JSON.parse(gate.stdout)
+    assert.equal(result.busy, true)
+    assert.match(result.reason, /^Another review run on foo is in progress \(pid 1234, since /)
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
 test('preflight backoff: exit 10 with the wait while setbacks back the agent off, 0 otherwise', () => {
   const dir = mkdtempSync(join(tmpdir(), 'nightshift-'))
   try {
