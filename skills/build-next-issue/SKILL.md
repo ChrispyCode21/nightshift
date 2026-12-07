@@ -29,7 +29,7 @@ In the repo's builder checkout (the registry entry's `builder`, or `checkout` if
 node "${CLAUDE_PLUGIN_ROOT}/bin/preflight.mjs" build --repo <name> --claim
 ```
 
-Exit 10: note its `reason` (and `waiting`) for the report, and go to the next repo. Exit 1: note the error, next repo. Exit 0: it took the lock, `candidates` lists the issues to try in order, and `config` is the repo's resolved nightshift config: every choice below that depends on the repo comes from it. **Whatever happens from here, finish the repo with `node "${CLAUDE_PLUGIN_ROOT}/bin/preflight.mjs" release build --repo <name>`.**
+Exit 10 with `busy: true`: another run holds the repo's lock; note its `reason` for the report, and go to the next repo. Any other exit 10: note its `reason` (and `waiting`) for the report, and go to the next repo. Exit 1: note the error, next repo. Exit 0: it took the lock, `candidates` lists the issues to try in order, and `config` is the repo's resolved nightshift config: every choice below that depends on the repo comes from it. **Whatever happens from here, finish the repo with `node "${CLAUDE_PLUGIN_ROOT}/bin/preflight.mjs" release build --repo <name>`.**
 
 **Follow-ups:** an issue labeled `agent-followup` is one the reviewer filed. It's **built or closed, never left waiting on the owner** (steps 3 and 5). When there's nothing else to build, `candidates` can be follow-ups with no milestone (`"milestone": null`).
 
@@ -95,6 +95,6 @@ Never merge (the reviewer does) and never push to the default branch.
 
 ## 8. Report
 
-Release the repo's lock, then one line per repo: the PR opened (number and issue), the questions asked (which issues), or why nothing was built.
+Release the repo's lock, then one line per repo: the PR opened (number and issue), the questions asked (which issues), that another run was in progress, or why nothing was built.
 
-End the reply with one last line that starts `Result:`, for the run log: `Result: built PR <n> for issue <m>`, `Result: need answers on issue <m>`, `Result: closed follow-up <m>` or `Result: nothing built: <why>`. A run that closed follow-ups names each, after the PR or question if there is one: `Result: built PR <n> for issue <m>; closed follow-up <k>`. With neither, the line is only the closes (`Result: closed follow-up <k>; closed follow-up <j>`), never "nothing built". For several repos, join their results with `; `. Keep it to one short line.
+End the reply with one last line that starts `Result:`, for the run log: `Result: built PR <n> for issue <m>`, `Result: need answers on issue <m>`, `Result: closed follow-up <m>` or `Result: nothing built: <why>`. A run that closed follow-ups names each, after the PR or question if there is one: `Result: built PR <n> for issue <m>; closed follow-up <k>`. With neither, the line is only the closes (`Result: closed follow-up <k>; closed follow-up <j>`), never "nothing built". A repo refused with `busy: true` is `Result: skipped: another run in progress`, written exactly, never `nothing built`. For several repos, join their results with `; `. Keep it to one short line.
