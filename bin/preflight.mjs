@@ -27,6 +27,7 @@
 //
 // Prints one JSON object (with the repo's resolved config when there's work). Exit 0: there's work
 // (`status: "work"`); 10: nothing to do (`status: "idle"`, with `reason`); 1: it failed.
+// `build|review` adds `busy: true` to an exit 10 that only means another run holds the lock.
 // --claim takes a lock for that repo and agent when there's work, so a scheduled run and a
 // triggered one never overlap; --ignore-lock is for the run holding it, to check again. A lock
 // goes stale after LOCK_HOURS, or at once when trigger.ps1 took it and its process has gone.
@@ -483,7 +484,8 @@ try {
     if (!name) throw new Error(`Usage: ${mode} --repo <name> [--claim | --ignore-lock]`)
     const repo = resolveRepo(name)
     const path = lockPath(name, mode)
-    const busy = (by) => idle(`Another ${mode} run on ${name} is in progress (${by}).`)
+    // `busy` tells the skills this refusal from a gate that found nothing to do.
+    const busy = (by) => idle(`Another ${mode} run on ${name} is in progress (${by}).`, { busy: true })
     const holder = !flag('--ignore-lock') && lockHolder(path)
     if (holder) result = busy(holder)
     else result = mode === 'build' ? build(repo) : review(repo)

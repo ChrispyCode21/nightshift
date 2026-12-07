@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
+import { lockedOut, summarizeRun } from '../bin/lib/runs.mjs'
 
 const read = (name) => readFileSync(new URL(`../skills/${name}/SKILL.md`, import.meta.url), 'utf8')
 const count = (text, part) => text.split(part).length - 1
@@ -40,6 +41,22 @@ for (const name of skills) {
     }
   })
 }
+
+for (const name of skills) {
+  test(`${name} ends a repo refused by a lock with the line the back-off leaves out`, () => {
+    const text = read(name)
+    const line = 'Result: skipped: another run in progress'
+    assert.ok(text.includes('`busy: true`'))
+    assert.ok(text.includes(`\`${line}\``))
+    assert.equal(lockedOut({ outcome: 'finished', summary: summarizeRun(line).summary }), true)
+  })
+}
+
+test("build-next-issue never releases a refused repo's lock", () => {
+  const text = read('build-next-issue')
+  assert.ok(text.includes("Don't release its lock: it isn't this run's."))
+  assert.ok(text.includes('each repo this run claimed (never one refused with `busy: true`)'))
+})
 
 const baseline = '${CLAUDE_PLUGIN_ROOT}/defaults/baseline.md'
 

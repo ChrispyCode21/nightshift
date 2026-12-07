@@ -12,6 +12,7 @@ import {
   EMPTY_LOCK_MINUTES,
   formatLock,
   formatRun,
+  lockedOut,
   lockHeld,
   newestLog,
   parseLock,
@@ -365,6 +366,65 @@ test('backoffUntil: a run that started with no record after it counts as one mor
   // the run that started is the one on record: nothing extra
   assert.equal(wait([rec(100)], { startedAt: at(90) }), null)
   assert.equal(wait([rec(100)], { startedAt: 'not a date' }), null)
+})
+
+const SKIPPED = 'skipped: another run in progress'
+const refused = (minutes) => rec(minutes, { summary: SKIPPED })
+
+test('lockedOut: only a finished run whose whole result is the refusal', () => {
+  assert.equal(lockedOut(refused(0)), true)
+  assert.equal(lockedOut(rec(0, { summary: `${SKIPPED}.` })), true)
+  assert.equal(lockedOut(rec(0, { summary: SKIPPED, outcome: 'failed' })), false)
+  assert.equal(lockedOut(rec(0, { summary: 'nothing built: all candidates stopped' })), false)
+  assert.equal(lockedOut(rec(0, { summary: `${SKIPPED}; merged PR 3` })), false)
+  assert.equal(lockedOut(rec(0, { summary: `${SKIPPED}; held PR 4 (checks in progress)` })), false)
+  assert.equal(lockedOut({ outcome: 'finished' }), false)
+  const { summary } = summarize(`The lock is held.\n\nResult: ${SKIPPED}\n`)
+  assert.equal(lockedOut(rec(0, { summary })), true)
+  // near misses: the gate's own wording, and a line wrapped in backticks
+  assert.equal(lockedOut(rec(0, { summary: 'skipped: another run is in progress' })), true)
+  const reason = 'skipped: another build run on foo is in progress (pid 1, since 2026-10-28T12:00:00.000Z)'
+  assert.equal(lockedOut(rec(0, { summary: reason })), true)
+  const quoted = summarize('Result: `' + SKIPPED + '`\n').summary
+  assert.equal(quoted, '`' + SKIPPED + '`')
+  assert.equal(lockedOut(rec(0, { summary: quoted })), true)
+})
+
+test('backoffUntil: a run refused by a lock neither counts nor starts the count over', () => {
+  assert.equal(setback(refused(0)), false)
+  assert.equal(wait([refused(0)]), null)
+  assert.deepEqual(wait([failed(0), refused(10)]), { count: 1, until: Date.parse(at(30)) })
+  assert.equal(wait([failed(0), refused(10), failed(40)]).count, 2)
+  // the run that started is the refused one on record: nothing extra
+  assert.deepEqual(wait([failed(0), refused(100)], { startedAt: refused(100).start }), {
+    count: 1,
+    until: Date.parse(at(30)),
+  })
+  // the refused run reported first, then the older run that held the lock
+  assert.equal(wait([refused(100), rec(90)], { startedAt: refused(100).start }), null)
+})
+
+test('preflight review: a repo another run holds the lock for is idle and marked busy', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'nightshift-'))
+  try {
+    const checkout = join(dir, 'foo')
+    mkdirSync(join(checkout, '.claude'), { recursive: true })
+    writeFileSync(join(checkout, '.claude', 'nightshift.json'), '{}')
+    const registry = { repos: [{ name: 'foo', github: 'o/foo', checkout }] }
+    writeFileSync(join(dir, 'repos.json'), JSON.stringify(registry))
+    mkdirSync(join(dir, 'locks'))
+    writeFileSync(join(dir, 'locks', 'foo-review.lock'), `pid 1234, since ${new Date().toISOString()}`)
+    const gate = spawnSync(process.execPath, [PREFLIGHT, 'review', '--repo', 'foo', '--claim'], {
+      env: { ...process.env, NIGHTSHIFT_HOME: dir },
+      encoding: 'utf8',
+    })
+    assert.equal(gate.status, 10)
+    const result = JSON.parse(gate.stdout)
+    assert.equal(result.busy, true)
+    assert.match(result.reason, /^Another review run on foo is in progress \(pid 1234, since /)
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
 })
 
 test('preflight backoff: exit 10 with the wait while setbacks back the agent off, 0 otherwise', () => {
