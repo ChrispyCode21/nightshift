@@ -52,6 +52,12 @@ for (const name of skills) {
   })
 }
 
+test("build-next-issue never releases a refused repo's lock", () => {
+  const text = read('build-next-issue')
+  assert.ok(text.includes("Don't release its lock: it isn't this run's."))
+  assert.ok(text.includes('each repo this run claimed (never one refused with `busy: true`)'))
+})
+
 const baseline = '${CLAUDE_PLUGIN_ROOT}/defaults/baseline.md'
 
 test('build-next-issue names the baseline under the plugin root', () => {
