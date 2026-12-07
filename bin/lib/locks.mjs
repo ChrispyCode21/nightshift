@@ -6,6 +6,8 @@ import { home } from './config.mjs'
 import { formatLock, lockHeld, processAlive } from './runs.mjs'
 
 export const LOCK_HOURS = 4
+// The holder given for a lock that has no text yet.
+const JUST_TAKEN = 'just taken'
 
 export const lockPath = (name, agent) => join(home(), 'locks', `${name}-${agent}.lock`)
 
@@ -22,7 +24,7 @@ export function lockHolder(path) {
     const ageHours = (Date.now() - fstatSync(fd).mtimeMs) / 3_600_000
     const text = readFileSync(fd, 'utf8').trim()
     const held = lockHeld(text, { ageHours, maxHours: LOCK_HOURS, isAlive: processAlive })
-    return held ? text || 'just taken' : null
+    return held ? text || JUST_TAKEN : null
   } finally {
     closeSync(fd)
   }
@@ -53,7 +55,7 @@ export function claim(path, { runner = null } = {}) {
     writeFileSync(path, text, { flag: 'wx' })
   } catch (error) {
     if (error.code !== 'EEXIST') throw error
-    return lockHolder(path) || 'just taken' // another run created it first
+    return lockHolder(path) || JUST_TAKEN // another run created it first
   }
   return null
 }
