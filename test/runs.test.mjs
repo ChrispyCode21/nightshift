@@ -9,6 +9,7 @@ import {
   BACKOFF_MINUTES,
   backoffUntil,
   decodeLog,
+  EMPTY_LOCK_MINUTES,
   formatLock,
   formatRun,
   lockHeld,
@@ -65,6 +66,17 @@ test('lockHeld: held while young, unless the runner that took it is gone', () =>
   // preflight's own pid always ends with the command, so only age can clear an old-format lock
   assert.equal(lockHeld(old, { ageHours: 1, maxHours: 4, isAlive: dead }), true)
   assert.equal(lockHeld(old, { ageHours: 4.1, maxHours: 4, isAlive: dead }), false)
+})
+
+test('lockHeld: an empty lock may still be being written, so it counts only briefly', () => {
+  const limit = EMPTY_LOCK_MINUTES / 60
+  const held = (text, ageHours) => lockHeld(text, { ageHours, maxHours: 4, isAlive: () => false })
+  assert.equal(held('', 0), true)
+  assert.equal(held(' \r\n', 0), true)
+  assert.equal(held('', limit - 1e-6), true)
+  assert.equal(held('', limit), false)
+  // a file time can be a little ahead of Date.now()
+  assert.equal(held('', -1e-6), true)
 })
 
 test('processAlive: this process is, a pid that does not exist is not', () => {
