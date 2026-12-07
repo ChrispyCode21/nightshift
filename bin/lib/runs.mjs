@@ -122,9 +122,11 @@ export function backoffUntil(records, { repo, agent, startedAt = null }) {
     count++
   }
   let from = count ? ran.at(-1).end : null
-  const last = mine.at(-1) // a refused run still reported, so it didn't die without a record
   const started = Date.parse(startedAt)
-  if (Number.isFinite(started) && !(Date.parse(last?.start) >= started)) {
+  // Any record, not just the last: an older run can report after a newer one. A refused run's
+  // record counts too, since it didn't die without one.
+  const reported = mine.some((r) => Date.parse(r.start) >= started)
+  if (Number.isFinite(started) && !reported) {
     count++
     from = startedAt
   }

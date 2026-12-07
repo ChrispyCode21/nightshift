@@ -400,6 +400,8 @@ test('backoffUntil: a run refused by a lock neither counts nor starts the count 
     count: 1,
     until: Date.parse(at(30)),
   })
+  // the refused run reported first, then the older run that held the lock
+  assert.equal(wait([refused(100), rec(90)], { startedAt: refused(100).start }), null)
 })
 
 test('preflight review: a repo another run holds the lock for is idle and marked busy', () => {
