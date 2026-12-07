@@ -146,9 +146,14 @@ export function parseLock(text) {
 
 export const formatLock = ({ pid, runner, since }) => `pid ${pid}${runner ? ' (runner)' : ''}, since ${since}`
 
-// Held: younger than `maxHours`, and, if a runner took it, that process is still alive.
+// A lock file is empty for a moment between being created and getting its text.
+export const EMPTY_LOCK_MINUTES = 1
+
+// Held: younger than `maxHours`, and, if a runner took it, that process is still alive. An empty
+// lock may still be being written, so it counts only for EMPTY_LOCK_MINUTES.
 export function lockHeld(text, { ageHours, maxHours, isAlive }) {
   if (ageHours >= maxHours) return false
+  if (!text.trim()) return ageHours < EMPTY_LOCK_MINUTES / 60
   const { pid, runner } = parseLock(text)
   return !(runner && !isAlive(pid))
 }

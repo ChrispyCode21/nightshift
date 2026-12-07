@@ -5,10 +5,13 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
-import { claim, claimOrBusy, LOCK_HOURS, lockPath } from '../bin/lib/locks.mjs'
+import { claim, claimOrBusy, LOCK_HOURS, lockHolder, lockPath } from '../bin/lib/locks.mjs'
+import { EMPTY_LOCK_MINUTES } from '../bin/lib/runs.mjs'
 
 const PREFLIGHT = fileURLToPath(new URL('../bin/preflight.mjs', import.meta.url))
 const DEAD_PID = 2 ** 22 + 12345
+// An even whole second, so a filesystem with coarse file times keeps it exactly.
+const WRITTEN_AT = Date.parse('2026-10-21T18:05:50.000Z')
 
 // Each test gets its own nightshift home, so none touches the real one or another's lock.
 function withHome(body) {
@@ -27,6 +30,12 @@ function withHome(body) {
 function writeLock(path, text) {
   mkdirSync(dirname(path), { recursive: true })
   writeFileSync(path, text)
+}
+
+// A lock created at WRITTEN_AT that never got its text.
+function writeEmptyLock(path) {
+  writeLock(path, '')
+  utimesSync(path, WRITTEN_AT / 1000, WRITTEN_AT / 1000)
 }
 
 const read = (path) => readFileSync(path, 'utf8')
@@ -70,6 +79,32 @@ test('claim: replaces a lock older than LOCK_HOURS', () => {
     writeLock(path, 'pid 1836, since 2026-10-21T18:05:50.110Z')
     const old = new Date(Date.now() - (LOCK_HOURS + 1) * 3_600_000)
     utimesSync(path, old, old)
+    assert.equal(claim(path), null)
+    assert.match(read(path), ownLock)
+  })
+})
+
+test('lockHolder: a fresh empty lock has a holder', (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: WRITTEN_AT })
+  withHome((dir, path) => {
+    writeEmptyLock(path)
+    assert.equal(lockHolder(path), 'just taken')
+  })
+})
+
+test('claim: a fresh empty lock is refused and left alone', (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: WRITTEN_AT })
+  withHome((dir, path) => {
+    writeEmptyLock(path)
+    assert.equal(claim(path), 'just taken')
+    assert.equal(read(path), '')
+  })
+})
+
+test('claim: replaces an empty lock older than EMPTY_LOCK_MINUTES', (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: WRITTEN_AT + (EMPTY_LOCK_MINUTES + 1) * 60_000 })
+  withHome((dir, path) => {
+    writeEmptyLock(path)
     assert.equal(claim(path), null)
     assert.match(read(path), ownLock)
   })

@@ -76,7 +76,8 @@ try {
   }
 
   # 2. A run already going will pick this up; don't touch its checkout.
-  # A lock counts while it's under 4 hours old and, if a run of ours took it, that run is alive.
+  # A lock counts while it's under 4 hours old and, if a run of ours took it, that run is alive;
+  # an empty one, still being written, counts for 1 minute (EMPTY_LOCK_MINUTES in lib/runs.mjs).
   node (Join-Path $NsRoot 'bin\preflight.mjs') lock $Agent --repo $name | Out-Null
   if ($LASTEXITCODE -eq 10) {
     Log 'a run is in progress; it will pick this up'
