@@ -6,7 +6,7 @@
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { home } from './config.mjs'
-import { BACKOFF_MINUTES, setback, toAscii } from './runs.mjs'
+import { BACKOFF_MINUTES, lockedOut, setback, toAscii } from './runs.mjs'
 import { readSecret } from './secret.mjs'
 
 export const webhookPath = () => join(home(), 'discord-webhook')
@@ -31,11 +31,13 @@ const NEEDS_OWNER = /\b(?:held|ready for owner) PR #?\d+/i
 // A streak counts the setbacks on record; a launcher that died with no record is not one of them.
 // Otherwise a run that finished with "built PR <n>" or "need answers on issue <m>" (the build
 // skill's Result: line) is 'built' or 'asked' ('closed' when it only closed a follow-up), and a review run that merged or held a PR is
-// 'reviewed'; any other run says nothing.
+// 'reviewed'; any other run says nothing. A run refused by another's lock says nothing either, and
+// is left out of the streaks.
 export function notification(records, { repo, agent }) {
-  const mine = records.filter((r) => r.repo === repo && r.agent === agent)
-  const last = mine.at(-1)
-  if (!last) return null
+  const all = records.filter((r) => r.repo === repo && r.agent === agent)
+  const last = all.at(-1)
+  if (!last || lockedOut(last)) return null
+  const mine = all.filter((r) => !lockedOut(r))
   const streakBefore = (list) => {
     let count = 0
     for (const record of list.toReversed()) {

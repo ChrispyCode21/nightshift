@@ -36,14 +36,17 @@ function Log($message) {
   if ($env:NIGHTSHIFT_ECHO) { Write-Host "[$name $Agent] $message" }
 }
 # Logs the notice line preflight.mjs adds when it told the owner something (lib/alerts.mjs).
-function Write-NsNotice($json) {
-  try { $notice = ($json | ConvertFrom-Json).notice } catch { $notice = $null }
-  if ($notice) { Log $notice }
+# Output that can't be read is logged, never thrown.
+function Write-NsNotice($json, $source) {
+  try { $result = ConvertFrom-NsJson $json $source } catch { $result = $null }
+  if ($null -eq $result) { Log "couldn't read ${source}'s output; any notice in it is lost"; return }
+  if ($result.notice) { Log $result.notice }
 }
 # A check this script makes itself, failed: recorded so it becomes an alert if it keeps failing.
 # The gate's --notify records it as passed.
 function Write-NsProblem($key, $problem) {
-  Write-NsNotice (node (Join-Path $NsRoot 'bin\preflight.mjs') health --key $key --problem $problem | Out-String)
+  $health = node (Join-Path $NsRoot 'bin\preflight.mjs') health --key $key --problem $problem | Out-String
+  Write-NsNotice $health 'the health check'
 }
 if (-not (Use-NsToken)) {
   Log "couldn't read the nightshift GitHub token; nothing run (nightshift.ps1 token)"
@@ -73,7 +76,8 @@ try {
   }
 
   # 2. A run already going will pick this up; don't touch its checkout.
-  # A lock counts while it's under 4 hours old and, if a run of ours took it, that run is alive.
+  # A lock counts while it's under 4 hours old and, if a run of ours took it, that run is alive;
+  # an empty one, still being written, counts for 1 minute (EMPTY_LOCK_MINUTES in lib/runs.mjs).
   node (Join-Path $NsRoot 'bin\preflight.mjs') lock $Agent --repo $name | Out-Null
   if ($LASTEXITCODE -eq 10) {
     Log 'a run is in progress; it will pick this up'
@@ -90,7 +94,12 @@ try {
     $backoffArgs = @('backoff', $Agent, '--repo', $name)
     if ($started) { $backoffArgs += @('--started', $started) }
     $backoff = node (Join-Path $NsRoot 'bin\preflight.mjs') @backoffArgs | Out-String
-    if ($LASTEXITCODE -eq 10) { Log "backing off: $(($backoff | ConvertFrom-Json).reason)"; exit 0 }
+    if ($LASTEXITCODE -eq 10) {
+      $wait = ConvertFrom-NsJson $backoff 'the back-off check'
+      $why = if ($null -eq $wait) { "couldn't read the back-off check's output" } else { $wait.reason }
+      Log "backing off: $why"
+      exit 0
+    }
   }
 
   # 3. Tier 0, with no model: refresh the checkout and ask the gate.
@@ -109,10 +118,11 @@ try {
   # --notify: the gate also records what waits on the owner and tells them when it changes.
   $gate = node (Join-Path $NsRoot 'bin\preflight.mjs') $Agent --repo $name --notify | Out-String
   $gateExit = $LASTEXITCODE
-  Write-NsNotice $gate
+  Write-NsNotice $gate "the $Agent gate"
   if ($gateExit -ne 0) {
-    $result = $gate | ConvertFrom-Json
-    Log "$($result.status): $($result.reason)"
+    $result = ConvertFrom-NsJson $gate "the $Agent gate"
+    if ($null -eq $result) { Log "couldn't read the $Agent gate's output (exit $gateExit)" }
+    else { Log "$($result.status): $($result.reason)" }
     exit 0
   }
 
@@ -122,11 +132,11 @@ try {
   if (-not $Now) {
     $usage = node (Join-Path $NsRoot 'bin\preflight.mjs') usage --notify | Out-String
     $usageExit = $LASTEXITCODE
-    Write-NsNotice $usage
+    Write-NsNotice $usage 'the usage gate'
     # Output that doesn't parse must not stop a run the gate allowed (as in Write-NsNotice); on a
     # stop it still fails as before.
-    try { $result = $usage | ConvertFrom-Json } catch { if ($usageExit -ne 0) { throw }; $result = $null }
-    if ($usageExit -eq 0 -and $null -eq $result) { $result = @{ reason = "couldn't read the usage gate's output" } }
+    try { $result = ConvertFrom-NsJson $usage 'the usage gate' } catch { if ($usageExit -ne 0) { throw }; $result = $null }
+    if ($null -eq $result) { $result = @{ reason = "couldn't read the usage gate's output" } }
     # An error result (the probe failed) has no observed.
     $seen = if ($null -ne $result.observed) { " (observed: $("$($result.observed)".ToLower()))" } else { '' }
     if ($usageExit -ne 0) {
@@ -194,7 +204,11 @@ try {
     Add-Content -Path $runLog -Value (Get-Content -Raw "$runLog.err")
     Remove-Item "$runLog.err"
   }
-  $result = $outcome | ConvertFrom-Json
+  $result = ConvertFrom-NsJson $outcome 'the outcome step'
+  if ($null -eq $result) {
+    $unread = "couldn't read the outcome step's output"
+    $result = @{ reason = $unread; summary = $unread }
+  }
   if ($result.notice) { Log $result.notice }
   $took = if ($null -ne $result.durationSeconds) { " in $($result.durationSeconds)s" } else { '' }
   if ($outcomeExit -ne 0) {

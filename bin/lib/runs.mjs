@@ -84,7 +84,8 @@ export function runRecord({
 
 // How long the watcher leaves a repo's agent alone after runs that came to nothing, so a stuck run
 // costs one run per wait, not one every pass. The wait grows with each setback in a row and
-// stops at the last step; any run that did something starts it over.
+// stops at the last step; any run that did something starts it over. A run refused by another's
+// lock (lockedOut) is left out: it neither counts nor starts the count over.
 export const BACKOFF_MINUTES = [30, 60, 120]
 
 // The gate found work and the run still produced none: "Result: nothing built: <why>" or
@@ -92,6 +93,15 @@ export const BACKOFF_MINUTES = [30, 60, 120]
 // of the gate. So is closing a follow-up, whatever else the line says.
 const CLOSED = /\bclosed follow-?up\b/i
 const NOTHING_DONE = /^(nothing built|no PRs due)\b/i
+
+// "Result: skipped: another run in progress", the skills' line for a repo whose lock another run
+// holds. A near miss ("is in progress", as the gate's reason says; wrapped in backticks) counts
+// too, or it would pass for progress. Alone on the line: joined with anything else, the run did more
+// than be refused.
+const LOCKED_OUT = /^[`'"]?skipped\b[^;]*\bin progress\b[^;]*$/i
+
+// A finished run that only found the lock taken. One that failed stays a setback whatever it said.
+export const lockedOut = (record) => record.outcome === 'finished' && LOCKED_OUT.test(record.summary ?? '')
 
 // A run that failed, timed out, was cut off, or found nothing to do after the gate said there was.
 export const setback = (record) => {
@@ -105,15 +115,18 @@ export const setback = (record) => {
 // restarted, the launcher was killed), which counts as one more setback, from that start.
 export function backoffUntil(records, { repo, agent, startedAt = null }) {
   const mine = records.filter((r) => r.repo === repo && r.agent === agent)
+  const ran = mine.filter((r) => !lockedOut(r))
   let count = 0
-  for (const record of mine.toReversed()) {
+  for (const record of ran.toReversed()) {
     if (!setback(record)) break
     count++
   }
-  let from = count ? mine.at(-1).end : null
-  const last = mine.at(-1)
+  let from = count ? ran.at(-1).end : null
   const started = Date.parse(startedAt)
-  if (Number.isFinite(started) && !(Date.parse(last?.start) >= started)) {
+  // Any record, not just the last: an older run can report after a newer one. A refused run's
+  // record counts too, since it didn't die without one.
+  const reported = mine.some((r) => Date.parse(r.start) >= started)
+  if (Number.isFinite(started) && !reported) {
     count++
     from = startedAt
   }
@@ -146,9 +159,14 @@ export function parseLock(text) {
 
 export const formatLock = ({ pid, runner, since }) => `pid ${pid}${runner ? ' (runner)' : ''}, since ${since}`
 
-// Held: younger than `maxHours`, and, if a runner took it, that process is still alive.
+// A lock file is empty for a moment between being created and getting its text.
+export const EMPTY_LOCK_MINUTES = 1
+
+// Held: younger than `maxHours`, and, if a runner took it, that process is still alive. An empty
+// lock may still be being written, so it counts only for EMPTY_LOCK_MINUTES.
 export function lockHeld(text, { ageHours, maxHours, isAlive }) {
   if (ageHours >= maxHours) return false
+  if (!text.trim()) return ageHours < EMPTY_LOCK_MINUTES / 60
   const { pid, runner } = parseLock(text)
   return !(runner && !isAlive(pid))
 }
